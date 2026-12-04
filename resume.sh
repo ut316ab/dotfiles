@@ -231,6 +231,22 @@ setup_login_screen() {
     --group General --key FillMode 6
 }
 
+# The login screen runs its own PipeWire/WirePlumber as the plasmalogin user.
+# With no saved state it sets the analog card to WirePlumber's default 40%,
+# and the user's still-running WirePlumber sees that hardware change and
+# saves 40% as the user's volume, so the volume dropped at every login.
+# The login screen plays no sound, so mask its audio services.
+disable_login_screen_audio() {
+  log "Turning off audio on the login screen (it reset the volume to 40%)"
+  local dir=/var/lib/plasmalogin/.config/systemd/user unit
+  sudo install -d -o plasmalogin -g plasmalogin "${dir%/user}" "$dir"
+  for unit in pipewire.socket pipewire.service pipewire-pulse.socket \
+    pipewire-pulse.service wireplumber.service; do
+    sudo ln -sfn /dev/null "$dir/$unit"
+    sudo chown -h plasmalogin:plasmalogin "$dir/$unit"
+  done
+}
+
 # --- 11-14. your files ----------------------------------------------------------
 
 # Oh My Zsh and its plugins come from their own repositories. Cloned before the
@@ -467,6 +483,7 @@ main() {
   setup_ufw
   setup_flatpak
   setup_login_screen
+  disable_login_screen_audio
 
   setup_oh_my_zsh
   restore_configs
