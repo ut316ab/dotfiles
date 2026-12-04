@@ -1,0 +1,133 @@
+--- a/contents/code/script.js
++++ b/contents/code/script.js
+@@ -2381,12 +2381,13 @@
+     }
+     get currentSurface() {
+         const output = resolveWindowOutput(this.workspace, this.workspace.activeWindow);
+-        return this._surfaceStore.getSurface(output, this.workspace.currentActivity, this.workspace.currentDesktop);
++        return this._surfaceStore.getSurface(output, this.workspace.currentActivity, this._outputCurrentDesktop(output));
+     }
+     set currentSurface(value) {
+         const ksrf = value;
+-        if (this.workspace.currentDesktop.id !== ksrf.vDesktop.id)
+-            this.workspace.currentDesktop = ksrf.vDesktop;
++        const output = ksrf.output;
++        if (this._outputCurrentDesktop(output).id !== ksrf.vDesktop.id)
++            this._setOutputDesktop(output, ksrf.vDesktop);
+         if (this.workspace.currentActivity !== ksrf.activity)
+             this.workspace.currentActivity = ksrf.activity;
+     }
+@@ -2564,9 +2565,9 @@
+         }, KWinDriver.NEW_WINDOW_REVEAL_TIMEOUT_MS);
+     }
+     manageDock(client, arrange = true) {
+-        const placementArea = () => toRect(this.workspace.clientArea(0, client.output, this.workspace.currentDesktop));
++        const placementArea = () => toRect(this.workspace.clientArea(0, client.output, outputCurrentDesktop(this.workspace, client.output)));
+         let prevPlacement = {
+-            desktop: this.workspace.currentDesktop,
++            desktop: outputCurrentDesktop(this.workspace, client.output),
+             area: placementArea(),
+         };
+         if (arrange)
+@@ -2575,7 +2576,7 @@
+             if (!client || client.deleted) {
+                 return;
+             }
+-            const desktop = this.workspace.currentDesktop;
++            const desktop = outputCurrentDesktop(this.workspace, client.output);
+             const area = placementArea();
+             if (desktop.id === prevPlacement.desktop.id &&
+                 area.equals(prevPlacement.area)) {
+@@ -2992,9 +2993,27 @@
+                 if (window.surfaceArrangeToken !== token)
+                     return;
+             }
+-            this.control.onWindowChanged(this, window, reason, "deferred surface change", [window.surface]);
++            const surface = window.surface;
++            if (!overviewWasActive && this._isMidOutputMove(surface)) {
++                LOG === null || LOG === void 0 ? void 0 : LOG.send(LogModules.desktopsChanged, "deferredArrange", `window ${window}: desktop shown only on another output; waiting for outputChanged`);
++                this.control.onWindowChanged(this, window, reason, "deferred surface change (screen move pending)");
++                return;
++            }
++            this.control.onWindowChanged(this, window, reason, "deferred surface change", [surface]);
+         }, 0);
+     }
++    _isMidOutputMove(surface) {
++        const output = surface.output;
++        if (this._outputCurrentDesktop(output).id === surface.vDesktop.id)
++            return false;
++        for (const other of this.workspace.screens) {
++            if (other === output || !outputIsAlive(other))
++                continue;
++            if (this._outputCurrentDesktop(other).id === surface.vDesktop.id)
++                return true;
++        }
++        return false;
++    }
+     _moveOverviewDropToCursorOutput(window) {
+         if (typeof this.workspace.isEffectActive !== "function" ||
+             !this.workspace.isEffectActive("overview"))
+@@ -3314,16 +3333,7 @@
+         return focusCandidate !== null;
+     }
+     _outputCurrentDesktop(output) {
+-        if (typeof this.workspace.currentDesktopForScreen === "function") {
+-            try {
+-                const d = this.workspace.currentDesktopForScreen(output);
+-                if (d)
+-                    return d;
+-            }
+-            catch (e) {
+-            }
+-        }
+-        return this.workspace.currentDesktop;
++        return outputCurrentDesktop(this.workspace, output);
+     }
+     _setOutputDesktop(output, desktop) {
+         if (typeof this.workspace.setCurrentDesktopForScreen === "function") {
+@@ -4946,12 +4956,12 @@
+         if (this.window.desktops.length === 1) {
+             vDesktop = this.window.desktops[0];
+         }
+-        else if (this.window.desktops.length === 0) {
+-            vDesktop = this.workspace.currentDesktop;
+-        }
+         else {
+-            if (this.window.desktops.indexOf(this.workspace.currentDesktop) >= 0)
+-                vDesktop = this.workspace.currentDesktop;
++            const outputDesktop = outputCurrentDesktop(this.workspace, this.resolvedOutput);
++            if (this.window.desktops.length === 0)
++                vDesktop = outputDesktop;
++            else if (this.window.desktops.indexOf(outputDesktop) >= 0)
++                vDesktop = outputDesktop;
+             else
+                 vDesktop = this.window.desktops[0];
+         }
+@@ -5049,7 +5059,7 @@
+             geometry = this.adjustGeometry(geometry);
+             if (KWINCONFIG.preventProtrusion) {
+                 const winOutput = this.resolvedOutput;
+-                const area = toRect(this.workspace.clientArea(0, winOutput, this.workspace.currentDesktop));
++                const area = toRect(this.workspace.clientArea(0, winOutput, outputCurrentDesktop(this.workspace, winOutput)));
+                 if (geometry.x < area.x &&
+                     ctx.getNeighborOutput("left", winOutput) === null) {
+                     geometry.x = area.x;
+@@ -10389,6 +10399,18 @@
+     }
+     return null;
+ }
++function outputCurrentDesktop(workspace, output) {
++    if (typeof workspace.currentDesktopForScreen === "function") {
++        try {
++            const d = workspace.currentDesktopForScreen(output);
++            if (d)
++                return d;
++        }
++        catch (e) {
++        }
++    }
++    return workspace.currentDesktop;
++}
+ function resolveWindowOutput(workspace, window) {
+     return window && !window.deleted && outputIsAlive(window.output)
+         ? window.output

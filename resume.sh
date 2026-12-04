@@ -107,14 +107,22 @@ install_packages() {
 # AUR package: the AUR PKGBUILD also checksums Codeberg's auto-generated source
 # tarball, which Codeberg regenerates, so the build fails with "0.9.9.2.tar.gz
 # ... FAILED" (seen 2026-11-03 and 2026-11-26) although the .kwinscript itself
-# is unchanged. The sha256 below is the AUR's own for that .kwinscript.
+# is unchanged. The sha256 below is for the official 0.9.11.1 .kwinscript.
 # Per-user install, not tracked by pacman: to update, bump both values.
-KROHNKITE_VERSION=0.9.9.2
-KROHNKITE_SHA256=42f7f66531d366c74b5fc860381da3517ccb4cdccd1f80c122fcab6e9a8fcf7e
+#
+# packages/krohnkite-0.9.11.1-per-screen.patch fixes tiled windows bouncing
+# back when moved to another screen with per-screen virtual desktops (reported
+# upstream as Codeberg anametologin/Krohnkite #92). It patches the compiled
+# contents/code/script.js. Once a release includes the fix, drop the patch.
+KROHNKITE_VERSION=0.9.11.1
+KROHNKITE_SHA256=161930160cd071f79f2825af647092fcddfe1845dea85e66588e2a5946fa64f3
+KROHNKITE_PATCH="$REPO_DIR/packages/krohnkite-$KROHNKITE_VERSION-per-screen.patch"
+KROHNKITE_PATCH_MARKER=_isMidOutputMove
 
 install_krohnkite() {
   local dir="$HOME/.local/share/kwin/scripts/krohnkite"
-  if grep -qs "\"Version\": *\"$KROHNKITE_VERSION\"" "$dir/metadata.json"; then
+  if grep -qs "\"Version\": *\"$KROHNKITE_VERSION\"" "$dir/metadata.json" &&
+    { [[ ! -f $KROHNKITE_PATCH ]] || grep -qs "$KROHNKITE_PATCH_MARKER" "$dir/contents/code/script.js"; }; then
     log "Krohnkite $KROHNKITE_VERSION already installed"
     return
   fi
@@ -128,10 +136,19 @@ install_krohnkite() {
     rm -rf "$tmp"
     return 1
   fi
+  mkdir "$tmp/pkg"
+  bsdtar -xf "$tmp/krohnkite.kwinscript" -C "$tmp/pkg"
+  if [[ -f $KROHNKITE_PATCH ]]; then
+    if ! patch -s -p1 -d "$tmp/pkg" <"$KROHNKITE_PATCH"; then
+      warn "Krohnkite per-screen patch didn't apply; not installing it."
+      rm -rf "$tmp"
+      return 1
+    fi
+  fi
   if [[ -d $dir ]]; then
-    kpackagetool6 --type KWin/Script --upgrade "$tmp/krohnkite.kwinscript"
+    kpackagetool6 --type KWin/Script --upgrade "$tmp/pkg"
   else
-    kpackagetool6 --type KWin/Script --install "$tmp/krohnkite.kwinscript"
+    kpackagetool6 --type KWin/Script --install "$tmp/pkg"
   fi
   rm -rf "$tmp"
 }
