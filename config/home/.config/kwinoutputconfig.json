@@ -51,7 +51,7 @@
                 "sharpness": 0,
                 "transform": "Normal",
                 "uuid": "689a578b-f62d-4ca4-bbec-2b774da083d8",
-                "vrrPolicy": "Never",
+                "vrrPolicy": "Automatic",
                 "wideColorGamut": false
             }
         ],
