@@ -13,7 +13,53 @@ source "$REPO_DIR/claude_backup_lib.sh"
 
 BACKUP_DIR="$HOME/Dropbox/claudebackup"
 
+# Run log. The SessionEnd hook hides this script's output, and Claude Code
+# cancels the hook if it runs too long, so this file is the only record of
+# what happened. Every run writes a "started" line and one end line:
+#   succeeded / skipped / handed off  - finished normally
+#   FAILED exit=N at line L: <cmd>    - a command failed (set -e)
+#   KILLED by SIGTERM/SIGHUP/SIGINT   - stopped from outside, e.g. a hook
+#                                       timeout
+# A "started" line with no end line for the same [pid] means the run was
+# killed with SIGKILL, which can't be caught. Each end line gives the time
+# the run took. Errors from commands (stderr) also go here.
+log="$HOME/.cache/claude_backup.log"
+mkdir -p "$(dirname "$log")"
+# Keep the log from growing forever: past 2000 lines, keep the last 1000.
+if [[ -f "$log" ]] && (( $(wc -l <"$log") > 2000 )); then
+  tail -n 1000 "$log" >"$log.tmp" && mv "$log.tmp" "$log"
+fi
+log_line() { echo "$(date '+%F %T') [$$] $*" >>"$log"; }
+# $EPOCHREALTIME (bash 5) gives sub-second time on Linux and FreeBSD alike;
+# FreeBSD's date(1) has no %N.
+run_start=${EPOCHREALTIME/[.,]/}
+elapsed() { echo "$(( (${EPOCHREALTIME/[.,]/} - run_start) / 1000 ))ms"; }
+end_msg="succeeded"
+last_err=""
+on_exit() {
+  local rc=$?
+  if (( rc == 0 )); then
+    log_line "$end_msg after $(elapsed)"
+  else
+    log_line "FAILED exit=$rc after $(elapsed)${last_err:+ at $last_err}"
+  fi
+}
+on_signal() {
+  trap - EXIT
+  log_line "KILLED by SIG$1 after $(elapsed)"
+  exit 1
+}
+trap on_exit EXIT
+trap 'on_signal TERM' TERM
+trap 'on_signal HUP' HUP
+trap 'on_signal INT' INT
+# Remember which command failed, for the FAILED line.
+trap 'last_err="line $LINENO: $BASH_COMMAND"' ERR
+exec 2>>"$log"
+log_line "started${CLAUDE_BACKUP_DETACHED:+ (detached)}"
+
 if [[ ! -d "$HOME/Dropbox" ]]; then
+  end_msg="skipped (no ~/Dropbox)"
   exit 0
 fi
 
@@ -23,18 +69,12 @@ fi
 # once. lockf(1) makes overlapping runs (sessions closed in quick
 # succession) wait their turn instead of running side by side. daemon
 # changes to /, hence the absolute path to this script.
-log="$HOME/.cache/claude_backup.log"
 if [[ "$(uname -s)" == "FreeBSD" && -z "${CLAUDE_BACKUP_DETACHED:-}" ]]; then
-  mkdir -p "$(dirname "$log")"
   CLAUDE_BACKUP_DETACHED=1 daemon -f \
     lockf -k "$HOME/.cache/claude_backup.lock" \
     bash "$REPO_DIR/$(basename "${BASH_SOURCE[0]}")"
+  end_msg="handed off to background run"
   exit 0
-fi
-# The detached run has no terminal: send its errors to the log.
-if [[ -n "${CLAUDE_BACKUP_DETACHED:-}" ]]; then
-  exec 2>>"$log"
-  echo "$(date '+%F %T') backup started" >>"$log"
 fi
 
 mkdir -p "$BACKUP_DIR/projects"
