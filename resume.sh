@@ -415,7 +415,9 @@ setup_git_identity() {
 }
 
 # Points the SessionEnd hook at THIS checkout's backup_claude.sh. Only merges
-# that one key into ~/.claude/settings.json.
+# that one key into ~/.claude/settings.json. timeout: SessionEnd hooks get
+# only 1.5 s by default, and a run that takes longer (disk busy) is
+# cancelled; 30 s covers that and costs nothing when the run is quick.
 setup_claude_backup_hook() {
   log "Wiring up the Claude history backup hook (SessionEnd -> backup_claude.sh)"
   mkdir -p ~/.claude
@@ -427,6 +429,7 @@ setup_claude_backup_hook() {
       "hooks": [{
         "type": "command",
         "command": $cmd,
+        "timeout": 30,
         "statusMessage": "Backing up Claude history to Dropbox..."
       }]
     }]
