@@ -38,6 +38,9 @@ WORK_PROJECTS=(
   # Fallout 4 work we built: Papyrus mods/patches, the PsiTarget F4SE plugin,
   # the texture survey, and the plugin patches (LootMan fix, UD fixes, ...)
   fo4-papyrus fo4-psitarget fo4-texture-survey fo4-patches
+  # F4WHE modlist tools + review, our LootMan source changes, Rogue Trader
+  # build notes, and the full history of trimmed Claude memory files
+  fo4-modlist fo4-lootman-build rogue-trader memory-archive
 )
 
 # Folders directly under ~ (outside ~/Work) that live only on this disk.
@@ -57,6 +60,11 @@ declare -A WORK_EXCLUDES=(
   [fo4-papyrus]="imports"            # Bethesda's script sources + WSFW clone
   [fo4-psitarget]="build .xmake"     # compiler output
   [fo4-texture-survey]="out"         # generated report
+  # mod archives, the Cosmoem .wabbajack and a download check: re-downloadable
+  [fo4-modlist]="staging cosmoem-7.0 downloads-check"
+  [fo4-lootman-build]="fo4-lootman/commonlibf4-plugin/build"  # compiler output
+  # game blueprint dump and unpacked third-party mods: recreatable
+  [rogue-trader]="blueprints mods-inspect"
 )
 
 # Wizardry 8 save editor: ~/Work/Wizardry8Editor is a clone of a public repo
